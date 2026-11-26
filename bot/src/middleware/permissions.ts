@@ -1,0 +1,98 @@
+import { type ChatInputCommandInteraction, type GuildMember, PermissionFlagsBits } from "discord.js";
+
+import { api } from "../services/apiClient.js";
+import type { CommandPermission } from "../types.js";
+import { logger } from "../utils/logger.js";
+
+export interface StaffRoles {
+  admin: string[];
+  moderator: string[];
+}
+
+const DEFAULT_STAFF_ROLES: StaffRoles = { admin: [], moderator: [] };
+
+/** Reads per-guild custom staff roles from `guilds.settings.staff_roles`. Fails open to "no custom roles" on API error. */
+export async function getStaffRoles(guildId: string): Promise<StaffRoles> {
+  try {
+    const guild = await api.getGuildConfig(guildId);
+    const raw = guild.settings?.staff_roles as Partial<StaffRoles> | undefined;
+    return {
+      admin: raw?.admin ?? DEFAULT_STAFF_ROLES.admin,
+      moderator: raw?.moderator ?? DEFAULT_STAFF_ROLES.moderator,
+    };
+  } catch (err) {
+    logger.warn({ err, guildId }, "Failed to load staff roles, defaulting to none");
+    return DEFAULT_STAFF_ROLES;
+  }
+}
+
+/** Pure, testable: does this member satisfy the given permission tier? */
+export function memberHasTier(member: GuildMember, staffRoles: StaffRoles, tier: CommandPermission): boolean {
+  if (tier === "any") return true;
+
+  const isAdmin = member.permissions.has(PermissionFlagsBits.Administrator) || member.roles.cache.some((r) => staffRoles.admin.includes(r.id));
+  if (tier === "admin") return isAdmin;
+
+  // "moderator" tier: admins count too, plus anyone with a configured moderator role.
+  const isModerator = member.roles.cache.some((r) => staffRoles.moderator.includes(r.id));
+  return isAdmin || isModerator;
+}
+
+export interface PermissionCheckResult {
+  allowed: boolean;
+  reason?: string;
+}
+
+export async function checkPermission(
+  interaction: ChatInputCommandInteraction,
+  required: CommandPermission
+): Promise<PermissionCheckResult> {
+  if (required === "any") return { allowed: true };
+  if (!interaction.inGuild() || !interaction.member) {
+    return { allowed: false, reason: "This command can only be used in a server." };
+  }
+
+  const member = interaction.member as GuildMember;
+  const staffRoles = await getStaffRoles(interaction.guildId!);
+
+  if (!memberHasTier(member, staffRoles, required)) {
+    return {
+      allowed: false,
+      reason:
+        required === "admin"
+          ? "You need Administrator permission or an admin staff role to use this command."
+          : "You need a moderator staff role (or Administrator) to use this command.",
+    };
+  }
+  return { allowed: true };
+}
+
+/** Highest role position; @everyone (position 0) for members with no roles. */
+function highestRolePosition(member: GuildMember): number {
+  return member.roles.highest.position;
+}
+
+/**
+ * Role hierarchy: a moderator can't act on someone with an equal or higher
+ * role (unless they're the server owner), and the bot can't act on someone
+ * with a role equal to or higher than its own highest role.
+ */
+export function canActOn(actor: GuildMember, target: GuildMember): PermissionCheckResult {
+  if (actor.id === target.id) {
+    return { allowed: false, reason: "You can't target yourself." };
+  }
+  if (target.id === actor.guild.ownerId) {
+    return { allowed: false, reason: "You can't act on the server owner." };
+  }
+  if (actor.id !== actor.guild.ownerId && highestRolePosition(actor) <= highestRolePosition(target)) {
+    return { allowed: false, reason: "You can't act on someone with an equal or higher role than you." };
+  }
+  return { allowed: true };
+}
+
+export function botCanActOn(botMember: GuildMember, target: GuildMember): PermissionCheckResult {
+  if (highestRolePosition(botMember) <= highestRolePosition(target)) {
+    return { allowed: false, reason: "My highest role isn't above that member's — I can't act on them." };
+  }
+  return { allowed: true };
+}

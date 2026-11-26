@@ -1,0 +1,29 @@
+{
+  "name": "nexus-bot",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "NEXUS bot core — TypeScript, discord.js pointed at Vexel's endpoints.",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "dev": "tsx src/index.ts",
+    "test": "tsx --test src/loaders/commands.test.ts src/loaders/events.test.ts src/middleware/permissions.test.ts src/services/moderation.test.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "discord.js": "^14.16.3",
+    "dotenv": "^16.4.5",
+    "pino": "^9.5.0",
+    "pino-pretty": "^13.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2",
+    "tsx": "^4.19.2"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}
