@@ -13,7 +13,7 @@ test("loadEvents binds all event files without throwing", async () => {
 
   await loadEvents(fakeClient);
 
-  assert.ok(handlers.once.ready, "ready should be registered with once()");
+  assert.ok(handlers.once.clientReady, "clientReady should be registered with once()");
   assert.ok(handlers.on.interactionCreate, "interactionCreate should be registered with on()");
   assert.ok(handlers.on.guildCreate, "guildCreate should be registered with on()");
 });

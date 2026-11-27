@@ -1,5 +1,6 @@
-import { ChannelType, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 
+import { assertBotChannelPermission } from "../../services/moderationHelpers.js";
 import { recordCase } from "../../services/moderation.js";
 import type { Command } from "../../types.js";
 
@@ -14,11 +15,17 @@ const command: Command = {
   async execute(interaction) {
     const reason = interaction.options.getString("reason");
 
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     const channel = interaction.channel;
     if (!channel || channel.type !== ChannelType.GuildText) {
       await interaction.editReply("This command only works in a text channel.");
+      return;
+    }
+
+    const permCheck = await assertBotChannelPermission(interaction, channel, PermissionFlagsBits.ManageRoles, "Manage Roles");
+    if (!permCheck.ok) {
+      await interaction.editReply(permCheck.reason!);
       return;
     }
 

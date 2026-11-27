@@ -1,4 +1,4 @@
-import { PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 
 import { assertHierarchy } from "../../services/moderationHelpers.js";
 import { caseSummary, recordCase } from "../../services/moderation.js";
@@ -21,7 +21,7 @@ const command: Command = {
     const reason = interaction.options.getString("reason");
     const deleteDays = interaction.options.getInteger("delete_days") ?? 0;
 
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     const targetMember = await interaction.guild!.members.fetch(target.id).catch(() => null);
     if (targetMember) {

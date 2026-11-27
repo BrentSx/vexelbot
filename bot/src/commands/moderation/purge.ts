@@ -1,4 +1,4 @@
-import { ChannelType, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 
 import { recordCase } from "../../services/moderation.js";
 import type { Command } from "../../types.js";
@@ -18,7 +18,7 @@ const command: Command = {
     const count = interaction.options.getInteger("count", true);
     const user = interaction.options.getUser("user");
 
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     const channel = interaction.channel;
     if (!channel || channel.type !== ChannelType.GuildText) {

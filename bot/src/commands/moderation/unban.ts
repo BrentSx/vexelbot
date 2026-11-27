@@ -1,4 +1,4 @@
-import { PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 
 import { caseSummary, recordCase } from "../../services/moderation.js";
 import type { Command } from "../../types.js";
@@ -16,7 +16,7 @@ const command: Command = {
     const userId = interaction.options.getString("user_id", true);
     const reason = interaction.options.getString("reason");
 
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     if (!/^\d{15,25}$/.test(userId)) {
       await interaction.editReply("That doesn't look like a valid user ID.");

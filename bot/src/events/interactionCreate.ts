@@ -1,4 +1,4 @@
-import type { ChatInputCommandInteraction } from "discord.js";
+import { type ChatInputCommandInteraction, MessageFlags } from "discord.js";
 
 import type { NexusClient } from "../client.js";
 import { checkPermission } from "../middleware/permissions.js";
@@ -18,7 +18,7 @@ const event: EventHandler = {
 
     const permissionCheck = await checkPermission(interaction, command.permission);
     if (!permissionCheck.allowed) {
-      await interaction.reply({ content: permissionCheck.reason ?? "You can't use this command.", ephemeral: true });
+      await interaction.reply({ content: permissionCheck.reason ?? "You can't use this command.", flags: MessageFlags.Ephemeral });
       return;
     }
 
@@ -26,11 +26,11 @@ const event: EventHandler = {
       await command.execute(interaction);
     } catch (err) {
       logger.error({ err, command: interaction.commandName }, "Command execution failed");
-      const payload = { content: "Something went wrong running that command.", ephemeral: true };
+      const content = "Something went wrong running that command.";
       if (interaction.replied || interaction.deferred) {
-        await interaction.followUp(payload).catch(() => {});
+        await interaction.followUp({ content, flags: MessageFlags.Ephemeral }).catch(() => {});
       } else {
-        await interaction.reply(payload).catch(() => {});
+        await interaction.reply({ content, flags: MessageFlags.Ephemeral }).catch(() => {});
       }
     }
   },

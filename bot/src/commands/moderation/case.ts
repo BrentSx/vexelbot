@@ -1,4 +1,4 @@
-import { PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 
 import { api, ApiError } from "../../services/apiClient.js";
 import type { Command } from "../../types.js";
@@ -14,7 +14,7 @@ const command: Command = {
   async execute(interaction) {
     const number = interaction.options.getInteger("number", true);
 
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     try {
       const c = await api.getCase(interaction.guildId!, number);

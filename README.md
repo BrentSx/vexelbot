@@ -151,7 +151,12 @@ API. Warnings are "cleared" as a soft-delete (`active=false`) so history isn't l
 
 **Bot infrastructure**: centralized Vexel config, auto-discovering command/event loaders, slash
 command registration, centralized permission middleware, structured logging (pino), graceful
-shutdown on SIGINT/SIGTERM, REST rate-limit logging, typed API client.
+shutdown on SIGINT/SIGTERM, REST rate-limit logging, typed API client. On startup, every guild
+the bot is already in gets synced to the API (not just newly-joined ones — discord.js only
+fires `guildCreate` for a genuinely new join, not for hydrating the cache on login, so without
+this, pre-existing guilds stayed unknown to the API — see `bot/src/services/guildSync.ts`).
+Channel-permission commands (`/lock`, `/unlock`) check the bot's own permissions in that channel
+first and reply with a clear message instead of an unhandled `DiscordAPIError`.
 
 **API**:
 - `PUT /guilds/:id`, `GET /guilds/:id`, `PATCH /guilds/:id/settings` (shallow-merged JSON config)
@@ -169,9 +174,6 @@ shutdown on SIGINT/SIGTERM, REST rate-limit logging, typed API client.
   warnings" command yet.
 - No welcome-message or security-module *behavior* yet — only the `guilds.settings` config
   surface (`welcome`, `security` keys) exists for future modules to read.
-- discord.js logs a deprecation warning for the `ready` event (renamed to `clientReady` in a
-  future major version) — harmless now, but `bot/src/events/ready.ts` should switch before
-  discord.js v15.
 - `vexel.js` still isn't published to npm; re-check periodically and swap `bot/src/client.js`
   when it is, per the project's own note.
 - SQLite is fine for development and small servers; if NEXUS ever needs to scale past one

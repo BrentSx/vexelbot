@@ -1,4 +1,4 @@
-import { PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 
 import { api } from "../../services/apiClient.js";
 import type { Command } from "../../types.js";
@@ -14,7 +14,7 @@ const command: Command = {
   async execute(interaction) {
     const target = interaction.options.getUser("user", true);
 
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     const cases = await api.listModerationCases(interaction.guildId!, { userId: target.id, action: "warn" });
     const active = cases.filter((c) => c.active);

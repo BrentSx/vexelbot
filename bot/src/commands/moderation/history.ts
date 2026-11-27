@@ -1,4 +1,4 @@
-import { PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 
 import { api } from "../../services/apiClient.js";
 import type { Command } from "../../types.js";
@@ -17,7 +17,7 @@ const command: Command = {
     const page = interaction.options.getInteger("page") ?? 1;
     const pageSize = 10;
 
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     const cases = await api.listModerationCases(interaction.guildId!, {
       userId: target.id,

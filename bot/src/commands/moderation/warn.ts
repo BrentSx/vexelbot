@@ -1,4 +1,4 @@
-import { PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 
 import { caseSummary, recordCase } from "../../services/moderation.js";
 import type { Command } from "../../types.js";
@@ -16,7 +16,7 @@ const command: Command = {
     const target = interaction.options.getUser("user", true);
     const reason = interaction.options.getString("reason", true);
 
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     const caseRecord = await recordCase({
       guildId: interaction.guildId!,
