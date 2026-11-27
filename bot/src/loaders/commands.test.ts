@@ -15,6 +15,7 @@ const EXPECTED_COMMANDS = [
   "lock",
   "purge",
   "slowmode",
+  "stock",
   "timeout",
   "unban",
   "unlock",

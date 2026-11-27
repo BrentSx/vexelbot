@@ -20,8 +20,18 @@ export const vexel = {
   gatewayBase: process.env.VEXEL_GATEWAY_BASE ?? "wss://pulsedconnect.pulsedmc.net/gateway",
 };
 
+/**
+ * Alts stock lookup only. Deliberately does not include a purchase endpoint
+ * or API key handling — this bot only ever reads /alts/stock, which is
+ * public and needs no auth, and never buys anything.
+ */
+export const alts = {
+  apiBase: process.env.ALTS_API_BASE ?? "https://ravealts.com",
+};
+
 export const config = {
   vexel,
+  alts,
   apiUrl: process.env.NEXUS_API_URL ?? "http://localhost:8000",
   apiToken: process.env.NEXUS_API_TOKEN ?? "dev-internal-token",
   nodeEnv: process.env.NODE_ENV ?? "development",
