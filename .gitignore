@@ -12,3 +12,5 @@ build/
 .pytest_cache/
 .vscode/
 .idea/
+*.db
+*.db-journal

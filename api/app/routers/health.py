@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.redis import get_redis
 
@@ -28,11 +29,14 @@ async def health_ready(db: AsyncSession = Depends(get_db)) -> dict:
     except Exception:
         logger.warning("Health check: database unreachable", exc_info=True)
 
-    try:
-        await get_redis().ping()
-        checks["redis"] = "ok"
-    except Exception:
-        logger.warning("Health check: redis unreachable", exc_info=True)
+    if not get_settings().redis_enabled:
+        checks["redis"] = "disabled"
+    else:
+        try:
+            await get_redis().ping()
+            checks["redis"] = "ok"
+        except Exception:
+            logger.warning("Health check: redis unreachable", exc_info=True)
 
     # Redis is a best-effort cache elsewhere in the app, so only the DB being down fails readiness.
     status = "ok" if checks["database"] == "ok" else "degraded"
