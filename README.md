@@ -143,6 +143,11 @@ double check the connection still works; don't assume it from the code alone.
 
 ## What's implemented
 
+**Utility (2 commands)**: `/ping` (round-trip + gateway latency), `/help` (lists every command
+grouped by category — category is set automatically by the loader from each command's
+folder name, e.g. `commands/moderation/` → "Moderation" — or `/help command:<name>` for
+one command's description, permission tier, and options).
+
 **Moderation (14 commands)**: `/ban`, `/unban`, `/kick`, `/timeout`, `/untimeout`, `/warn`,
 `/warnings`, `/clearwarnings`, `/purge`, `/slowmode`, `/lock`, `/unlock`, `/case`, `/history`.
 Every command that takes a target member runs the permission + role-hierarchy checks before

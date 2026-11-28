@@ -26,6 +26,7 @@ export async function loadCommands(client: NexusClient): Promise<void> {
         continue;
       }
 
+      if (!command.category) command.category = formatCategoryName(category.name);
       client.commands.set(command.data.name, command);
     }
   }
@@ -35,4 +36,8 @@ export async function loadCommands(client: NexusClient): Promise<void> {
 
 export function commandDefinitions(client: NexusClient) {
   return [...client.commands.values()].map((c) => c.data.toJSON());
+}
+
+function formatCategoryName(folderName: string): string {
+  return folderName.charAt(0).toUpperCase() + folderName.slice(1);
 }

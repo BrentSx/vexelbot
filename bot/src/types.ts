@@ -8,6 +8,8 @@ export interface Command {
   data: SlashCommandBuilder | SlashCommandOptionsOnlyBuilder;
   /** Permission tier required to run this command; checked by the permission middleware. */
   permission: CommandPermission;
+  /** Set automatically by the loader from the command's folder name (e.g. "moderation"); used to group /help. */
+  category?: string;
   execute: (interaction: ChatInputCommandInteraction) => Promise<void>;
 }
 

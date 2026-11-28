@@ -14,6 +14,7 @@ const EXPECTED_COMMANDS = [
   "giveaway-end",
   "giveaway-leaderboard",
   "giveaway-start",
+  "help",
   "history",
   "invite-add",
   "invite-config",
@@ -26,6 +27,7 @@ const EXPECTED_COMMANDS = [
   "invites",
   "kick",
   "lock",
+  "ping",
   "purge",
   "slowmode",
   "stock",
@@ -47,7 +49,13 @@ test("loadCommands discovers every moderation command with a valid definition", 
   for (const command of fakeClient.commands.values()) {
     assert.equal(typeof command.execute, "function");
     assert.ok(["admin", "moderator", "any"].includes(command.permission));
+    assert.ok(command.category, `${command.data.name} should have a category set by the loader`);
   }
+
+  assert.equal(fakeClient.commands.get("ban")?.category, "Moderation");
+  assert.equal(fakeClient.commands.get("invites")?.category, "Invites");
+  assert.equal(fakeClient.commands.get("giveaway-start")?.category, "Giveaways");
+  assert.equal(fakeClient.commands.get("ping")?.category, "Utility");
 
   const defs = commandDefinitions(fakeClient);
   assert.equal(defs.length, EXPECTED_COMMANDS.length);
