@@ -2,6 +2,7 @@ import { Routes } from "discord.js";
 
 import type { NexusClient } from "../client.js";
 import { commandDefinitions } from "../loaders/commands.js";
+import { startGiveawayScheduler } from "../services/giveawayScheduler.js";
 import { syncGuild } from "../services/guildSync.js";
 import { hydrateGuildInvites } from "../services/inviteTracking.js";
 import type { EventHandler } from "../types.js";
@@ -35,6 +36,8 @@ const event: EventHandler = {
     // after a restart would have nothing to diff against.
     await Promise.all(guilds.map((guild) => hydrateGuildInvites(guild)));
     logger.info(`Hydrated invite cache for ${guilds.length} guild(s)`);
+
+    startGiveawayScheduler(client);
   },
 };
 

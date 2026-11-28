@@ -2,6 +2,7 @@ import { createClient } from "./client.js";
 import { config } from "./config.js";
 import { loadCommands } from "./loaders/commands.js";
 import { loadEvents } from "./loaders/events.js";
+import { stopGiveawayScheduler } from "./services/giveawayScheduler.js";
 import { logger } from "./utils/logger.js";
 
 async function main() {
@@ -16,6 +17,7 @@ async function main() {
     shuttingDown = true;
     logger.info(`Received ${signal}, shutting down gracefully...`);
     try {
+      stopGiveawayScheduler();
       await client.destroy();
       logger.info("Disconnected from Vexel gateway cleanly.");
     } catch (err) {

@@ -215,6 +215,21 @@ end to end against the real Vexel API: created a real invite, hydrated and synce
 database, then drove the join → stats → leave → fake-flagging pipeline and confirmed each step's
 output — see commit history for the exact requests and responses.
 
+**Invite giveaways (4 commands)**: `/giveaway-start`, `/giveaway-leaderboard`, `/giveaway-end`,
+`/giveaway-cancel`. "Whoever invites the most people in a week wins" without resetting anyone's
+lifetime invite stats — a giveaway just records a time window (`started_at`/`ends_at`), and
+its leaderboard is computed by filtering the *existing* `invite_joins` table to that window and
+counting only real, active (not left, not fake) joins per inviter — manual bonus invites
+never count, so `/invite-add` can't be used to rig one. Only one giveaway can be active per
+server at a time. A giveaway ends either manually (`/giveaway-end`) or automatically: the bot
+checks every 60s (`bot/src/services/giveawayScheduler.ts`, plus once on startup to catch
+anything that expired while it was offline) via `GET /giveaways/expiring/:guild`, and posts a
+gold/green embed with medal-ranked standings and the winner to the channel the giveaway was
+started in. Live-verified: created a real giveaway, added a real join inside its window, confirmed
+the leaderboard picked it up and excluded an earlier out-of-window join, ended it manually and
+confirmed the winner, then separately confirmed the 60-second auto-end scheduler catches an
+already-expired giveaway on its own.
+
 ## Remaining issues / known gaps
 
 - `/case` and `/history` are gated at "moderator" tier; there's no public-facing "check your own

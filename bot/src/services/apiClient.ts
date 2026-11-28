@@ -97,6 +97,32 @@ export interface InviteUpsertInput {
   is_vanity?: boolean;
 }
 
+export type GiveawayStatus = "active" | "ended" | "cancelled";
+
+export interface Giveaway {
+  id: number;
+  guild_id: number;
+  status: GiveawayStatus;
+  prize: string;
+  channel_id: number | null;
+  created_by: number;
+  started_at: string;
+  ends_at: string;
+  ended_at: string | null;
+  winner_id: number | null;
+  winner_invite_count: number | null;
+}
+
+export interface GiveawayLeaderboardEntry {
+  user_id: number;
+  invite_count: number;
+}
+
+export interface GiveawayEndResult {
+  giveaway: Giveaway;
+  leaderboard: GiveawayLeaderboardEntry[];
+}
+
 class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -207,6 +233,27 @@ export const api = {
     const query = params.toString();
     return request<InviteJoinRecord[]>(`/invites/invited-by/${guildId}/${userId}${query ? `?${query}` : ""}`);
   },
+
+  createGiveaway: (body: { guild_id: number; prize: string; ends_at: string; channel_id?: number | null; created_by: number }) =>
+    request<Giveaway>("/giveaways", { method: "POST", body: JSON.stringify(body) }),
+
+  getActiveGiveaway: (guildId: string) => request<Giveaway>(`/giveaways/active/${guildId}`),
+
+  getGiveaway: (giveawayId: number) => request<Giveaway>(`/giveaways/${giveawayId}`),
+
+  getGiveawayLeaderboard: (giveawayId: number, opts: { limit?: number; offset?: number } = {}) => {
+    const params = new URLSearchParams();
+    if (opts.limit) params.set("limit", String(opts.limit));
+    if (opts.offset) params.set("offset", String(opts.offset));
+    const query = params.toString();
+    return request<GiveawayLeaderboardEntry[]>(`/giveaways/${giveawayId}/leaderboard${query ? `?${query}` : ""}`);
+  },
+
+  endGiveaway: (giveawayId: number) => request<GiveawayEndResult>(`/giveaways/${giveawayId}/end`, { method: "POST" }),
+
+  cancelGiveaway: (giveawayId: number) => request<Giveaway>(`/giveaways/${giveawayId}/cancel`, { method: "POST" }),
+
+  getExpiringGiveaway: (guildId: string) => request<Giveaway | null>(`/giveaways/expiring/${guildId}`),
 };
 
 export { ApiError };
