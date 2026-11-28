@@ -20,9 +20,15 @@ export function createClient(): NexusClient {
       GatewayIntentBits.Guilds,
       GatewayIntentBits.GuildMembers,
       GatewayIntentBits.GuildMessages,
-      GatewayIntentBits.GuildModeration,
       GatewayIntentBits.GuildInvites,
       GatewayIntentBits.MessageContent,
+      // Deliberately NOT requesting GuildModeration: we don't listen for
+      // guildBanAdd/guildBanRemove, and that intent is also what makes Vexel
+      // dispatch GUILD_AUDIT_LOG_ENTRY_CREATE — which crashed discord.js's
+      // own audit-log-entry parser (a payload-shape mismatch) with a
+      // repeating unhandled rejection the moment any audit-logged action
+      // happened. All our moderation actions go through REST directly and
+      // never needed this intent.
     ],
     rest: { api: vexel.apiBase, cdn: vexel.cdnBase },
   }) as NexusClient;

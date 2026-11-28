@@ -214,3 +214,21 @@ async def test_list_invited_by_returns_members_most_recent_first(client):
 
     resp = await client.get("/invites/invited-by/10/50?limit=2")
     assert len(resp.json()) == 2
+
+
+@pytest.mark.asyncio
+async def test_upsert_invite_handles_concurrent_first_insert_race(client):
+    # Simulates hydrateGuildInvites and handleInviteCreate both racing to
+    # upsert the same brand-new code at once — this used to 500 with a
+    # UNIQUE constraint violation on the second insert.
+    import asyncio
+
+    results = await asyncio.gather(
+        client.put("/invites/11/racecode", json={"inviter_id": 60, "uses": 0}),
+        client.put("/invites/11/racecode", json={"inviter_id": 60, "uses": 0}),
+    )
+    assert all(r.status_code == 200 for r in results)
+
+    resp = await client.get("/invites/info/11/racecode")
+    assert resp.status_code == 200
+    assert resp.json()["code"] == "racecode"

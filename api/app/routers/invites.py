@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_db
@@ -171,12 +172,24 @@ async def upsert_invite(guild_id: int, code: str, body: InviteUpsert, db: AsyncS
     if invite is None:
         invite = Invite(guild_id=guild_id, code=code, **body.model_dump())
         db.add(invite)
+        try:
+            await db.commit()
+        except IntegrityError:
+            # A concurrent request (e.g. the bot's startup hydration racing a
+            # live inviteCreate event for the same code) inserted it first.
+            # Fall back to updating that row instead of 500ing.
+            await db.rollback()
+            invite = await db.get(Invite, {"guild_id": guild_id, "code": code})
+            for field, value in body.model_dump().items():
+                setattr(invite, field, value)
+            invite.deleted = False
+            await db.commit()
     else:
         for field, value in body.model_dump().items():
             setattr(invite, field, value)
         invite.deleted = False
+        await db.commit()
 
-    await db.commit()
     await db.refresh(invite)
     return invite
 
