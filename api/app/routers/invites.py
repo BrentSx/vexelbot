@@ -132,6 +132,37 @@ async def get_invite_info(guild_id: int, code: str, db: AsyncSession = Depends(g
     return invite
 
 
+@router.get("/personal/{guild_id}/{user_id}", response_model=InviteInfoOut)
+async def get_personal_invite(guild_id: int, user_id: int, db: AsyncSession = Depends(get_db)) -> Invite:
+    """The member's current reusable invite (the one /invite-create hands out), if any."""
+    stmt = (
+        select(Invite)
+        .where(Invite.guild_id == guild_id, Invite.inviter_id == user_id, Invite.deleted.is_(False))
+        .order_by(Invite.created_at.desc())
+        .limit(1)
+    )
+    invite = (await db.execute(stmt)).scalar_one_or_none()
+    if invite is None:
+        raise HTTPException(status_code=404, detail="No personal invite found")
+    return invite
+
+
+@router.get("/invited-by/{guild_id}/{user_id}", response_model=list[InviteJoinOut])
+async def list_invited_by(
+    guild_id: int, user_id: int, limit: int = 10, offset: int = 0, db: AsyncSession = Depends(get_db)
+) -> list[InviteJoin]:
+    """Members this user has invited, most recent first. Distinct from /inviter,
+    which looks up who invited a *given* member."""
+    stmt = (
+        select(InviteJoin)
+        .where(InviteJoin.guild_id == guild_id, InviteJoin.inviter_id == user_id)
+        .order_by(InviteJoin.joined_at.desc())
+        .offset(offset)
+        .limit(min(limit, 100))
+    )
+    return list((await db.execute(stmt)).scalars().all())
+
+
 @router.put("/{guild_id}/{code}", response_model=InviteInfoOut)
 async def upsert_invite(guild_id: int, code: str, body: InviteUpsert, db: AsyncSession = Depends(get_db)) -> Invite:
     """Mirrors one real Vexel invite's metadata. Called by the bot on invite

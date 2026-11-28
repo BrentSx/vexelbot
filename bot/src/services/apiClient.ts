@@ -197,6 +197,16 @@ export const api = {
 
   markInviteJoinLeft: (guildId: string, memberId: string) =>
     request<InviteJoinRecord>(`/invites/joins/${guildId}/${memberId}/leave`, { method: "PATCH" }),
+
+  getPersonalInvite: (guildId: string, userId: string) => request<InviteInfo>(`/invites/personal/${guildId}/${userId}`),
+
+  listInvitedBy: (guildId: string, userId: string, opts: { limit?: number; offset?: number } = {}) => {
+    const params = new URLSearchParams();
+    if (opts.limit) params.set("limit", String(opts.limit));
+    if (opts.offset) params.set("offset", String(opts.offset));
+    const query = params.toString();
+    return request<InviteJoinRecord[]>(`/invites/invited-by/${guildId}/${userId}${query ? `?${query}` : ""}`);
+  },
 };
 
 export { ApiError };

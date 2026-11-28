@@ -164,3 +164,53 @@ async def test_mark_join_left_without_fake_threshold_override_uses_default(clien
     assert resp.status_code == 200
     # Default threshold is 1 hour; an instant leave in a test is well under it.
     assert resp.json()["fake"] is True
+
+
+@pytest.mark.asyncio
+async def test_personal_invite_lookup_ignores_other_users_and_deleted_invites(client):
+    resp = await client.get("/invites/personal/9/40")
+    assert resp.status_code == 404
+
+    await client.put("/invites/9/mycode", json={"inviter_id": 40, "uses": 0})
+    resp = await client.get("/invites/personal/9/40")
+    assert resp.status_code == 200
+    assert resp.json()["code"] == "mycode"
+
+    # A different user's invite in the same guild doesn't show up.
+    resp = await client.get("/invites/personal/9/999")
+    assert resp.status_code == 404
+
+    # Once deleted (e.g. regenerated), it's no longer "the" personal invite.
+    await client.delete("/invites/9/mycode")
+    resp = await client.get("/invites/personal/9/40")
+    assert resp.status_code == 404
+
+    # A regenerated invite becomes the new personal one.
+    await client.put("/invites/9/newcode", json={"inviter_id": 40, "uses": 0})
+    resp = await client.get("/invites/personal/9/40")
+    assert resp.status_code == 200
+    assert resp.json()["code"] == "newcode"
+
+
+@pytest.mark.asyncio
+async def test_list_invited_by_returns_members_most_recent_first(client):
+    for member_id in [1001, 1002, 1003]:
+        await client.post(
+            "/invites/joins",
+            json={"guild_id": 10, "member_id": member_id, "inviter_id": 50, "invite_code": "abc", "join_type": "normal"},
+        )
+
+    resp = await client.get("/invites/invited-by/10/50")
+    assert resp.status_code == 200
+    member_ids = [j["member_id"] for j in resp.json()]
+    assert member_ids == [1003, 1002, 1001]
+
+    # Doesn't include joins credited to a different inviter.
+    await client.post(
+        "/invites/joins", json={"guild_id": 10, "member_id": 2000, "inviter_id": 999, "invite_code": "xyz", "join_type": "normal"}
+    )
+    resp = await client.get("/invites/invited-by/10/50")
+    assert len(resp.json()) == 3
+
+    resp = await client.get("/invites/invited-by/10/50?limit=2")
+    assert len(resp.json()) == 2

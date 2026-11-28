@@ -168,12 +168,28 @@ first and reply with a clear message instead of an unhandled `DiscordAPIError`.
 - `GET /health`, `GET /health/ready` (checks database connectivity, and Redis if enabled)
 - Consistent `{"error": {"message": ...}}` shape for 4xx/5xx responses
 
-**Invites (9 commands, fully real)**: `/invites [user]`, `/inviter [user]`, `/invite-leaderboard`,
-`/invite-info <code>`, `/invite-add`, `/invite-remove`, `/invite-reset`, `/invite-config`.
-Real attribution — who invited whom, invite codes, uses, fake/left detection — became possible
-once Vexel added invite endpoints and `INVITE_CREATE`/`INVITE_DELETE` gateway events (it
-didn't have them when this module was first scaffolded; re-checked against
+**Invites (10 commands, fully real)**: `/invites [user]`, `/invite-create`, `/inviter [user]`,
+`/invite-leaderboard`, `/invite-info <code>`, `/invite-add`, `/invite-remove`, `/invite-reset`,
+`/invite-config`. Real attribution — who invited whom, invite codes, uses, fake/left detection —
+became possible once Vexel added invite endpoints and `INVITE_CREATE`/`INVITE_DELETE` gateway
+events (it didn't have them when this module was first scaffolded; re-checked against
 https://vexel.pulsedmc.net/docs before building this).
+
+**Personal invite links**: `/invite-create` gives each member one reusable, unlimited-use
+invite (created via `channel.createInvite({ maxAge: 0, maxUses: 0, unique: true })`) rather than
+a fresh code every time — `GET /invites/personal/:guild/:user` (keyed off `Invite.inviter_id`)
+is the source of truth for "is this still theirs"; re-running the command without `regenerate`
+hands back the same link (falling through to mint a new one only if Vexel no longer has it,
+e.g. it expired), and `regenerate: true` deletes the old one first. `/invites` shows the link
+plus a short list of who the member has invited (`GET /invites/invited-by/:guild/:user`). Both
+are ephemeral — only the invoking member sees the reply, using Vexel's existing (real, Discord-
+compatible) ephemeral interaction-response flag; this is a reusable interaction feature of
+Vexel's platform already, not something built or faked here.
+
+The invite link itself is `https://vexel.pulsedmc.net/invite/<code>` — confirmed by actually
+loading that path in a browser (it renders a real "Accept your invitation" sign-in screen), not
+assumed from the docs, since the docs don't state a join-link format and a spec someone pasted
+suggested a domain (`vexel.app`) that isn't real.
 
 How it works: `bot/src/services/inviteCache.ts` keeps a per-guild in-memory map of invite code
 → uses, hydrated via `guild.invites.fetch()` on every startup and on `inviteCreate`/`inviteDelete`

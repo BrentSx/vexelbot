@@ -1,4 +1,12 @@
-import { ChannelType, EmbedBuilder, type Guild, type GuildMember, type Invite, type PartialGuildMember } from "discord.js";
+import {
+  ChannelType,
+  EmbedBuilder,
+  type Guild,
+  type GuildMember,
+  type Invite,
+  type PartialGuildMember,
+  type TextChannel,
+} from "discord.js";
 
 import { api, ApiError, type InviteJoinType } from "./apiClient.js";
 import { findIncrementedCode, getGuildInvitesSnapshot, removeCachedInvite, setGuildInvites, upsertCachedInvite } from "./inviteCache.js";
@@ -83,8 +91,11 @@ async function sendJoinNotification(member: GuildMember, inviterId: string | nul
   const embed = new EmbedBuilder()
     .setColor(0x57f287)
     .setAuthor({ name: member.user.tag, iconURL: member.user.displayAvatarURL() })
+    .setThumbnail(member.user.displayAvatarURL())
     .setTitle("Member joined")
-    .addFields({ name: "Member count", value: String(member.guild.memberCount), inline: true });
+    .addFields({ name: "Member count", value: String(member.guild.memberCount), inline: true })
+    .setFooter({ text: `User ID: ${member.id}` })
+    .setTimestamp();
 
   if (inviterId) {
     let inviterLine = `<@${inviterId}>`;
@@ -117,13 +128,23 @@ async function sendLeaveNotification(
   const embed = new EmbedBuilder()
     .setColor(0xed4245)
     .setAuthor({ name: member.user.tag, iconURL: member.user.displayAvatarURL() })
-    .setTitle("Member left");
+    .setThumbnail(member.user.displayAvatarURL())
+    .setTitle("Member left")
+    .setFooter({ text: `User ID: ${member.id}` })
+    .setTimestamp();
 
   if (inviterId) {
-    embed.addFields({
-      name: "Originally invited by",
-      value: `<@${inviterId}> — ${fake ? "flagged as fake (left quickly), " : ""}their active invite count went down by 1`,
-    });
+    let activeLine = fake ? "flagged as fake (left quickly)" : "decreased by 1";
+    try {
+      const stats = await api.getInviteStats(member.guild.id, String(inviterId));
+      activeLine += ` — now ${stats.active} active`;
+    } catch {
+      /* stats are a nice-to-have on the embed, not worth failing the notification over */
+    }
+    embed.addFields(
+      { name: "Originally invited by", value: `<@${inviterId}>`, inline: true },
+      { name: "Active invites", value: activeLine, inline: true }
+    );
   } else {
     embed.addFields({ name: "Originally invited by", value: "Unknown" });
   }
@@ -184,4 +205,50 @@ export async function handleMemberLeave(member: GuildMember | PartialGuildMember
     if (err instanceof ApiError && err.status === 404) return; // no tracked join for this member, nothing to do
     logger.error({ err, guildId: member.guild.id, memberId: member.id }, "Failed to mark invite join as left");
   }
+}
+
+/**
+ * Returns the member's personal, reusable invite — the DB record is the
+ * source of truth for "is this still theirs", not a live Vexel lookup
+ * (avoids an extra request on every /invite-create call). Creates one (via
+ * the bot's own Vexel REST call, not a new API route) if they don't have
+ * one yet, or `regenerate` is set, deleting the old one first.
+ */
+export async function createOrGetPersonalInvite(
+  member: GuildMember,
+  channel: TextChannel,
+  regenerate: boolean
+): Promise<Invite> {
+  if (!regenerate) {
+    try {
+      const existing = await api.getPersonalInvite(member.guild.id, member.id);
+      const liveInvite = await member.guild.invites.fetch(existing.code).catch(() => null);
+      if (liveInvite) return liveInvite;
+      // The DB thought it was still active but Vexel doesn't have it (e.g. expired, or deleted
+      // outside the bot) — fall through and mint a new one instead of handing back a dead link.
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 404)) {
+        logger.warn({ err, guildId: member.guild.id, userId: member.id }, "Failed to look up personal invite");
+      }
+    }
+  } else {
+    try {
+      const existing = await api.getPersonalInvite(member.guild.id, member.id);
+      await member.guild.invites.delete(existing.code, "Regenerating personal invite").catch(() => null);
+      await api.deleteInvite(member.guild.id, existing.code).catch(() => null);
+      removeCachedInvite(member.guild.id, existing.code);
+    } catch {
+      /* no existing personal invite to delete, nothing to clean up */
+    }
+  }
+
+  const invite = await channel.createInvite({
+    maxAge: 0,
+    maxUses: 0,
+    unique: true,
+    reason: `Personal invite for ${member.user.tag}`,
+  });
+  upsertCachedInvite(member.guild.id, invite.code, invite.uses ?? 0);
+  await syncInviteToApi(member.guild.id, invite);
+  return invite;
 }
