@@ -168,6 +168,33 @@ first and reply with a clear message instead of an unhandled `DiscordAPIError`.
 - `GET /health`, `GET /health/ready` (checks database connectivity, and Redis if enabled)
 - Consistent `{"error": {"message": ...}}` shape for 4xx/5xx responses
 
+**Invites (bonus tracking only — see below)**: `/invites [user]`, `/invite-leaderboard`,
+`/invite-add`, `/invite-remove`, `/invite-reset` all genuinely work for manually-managed "bonus"
+invites. `/inviter` and `/invite-info` are honest stubs. `/invite-add`/`/invite-remove`/
+`/invite-reset` can be restricted to specific roles via the `invites` module's
+`bonus_permission_role_ids` config (falls back to the normal "moderator" tier if empty) —
+see `canManageInviteBonuses` in `bot/src/middleware/permissions.ts`.
+
+### Why invite tracking is bonus-only right now
+
+Real invite tracking (who invited whom, invite codes/uses, vanity URL joins) needs an API to
+list/diff a server's invites and events for invite create/delete. **Vexel's documented REST API
+has no invite endpoints at all, and its gateway sends no `INVITE_CREATE`/`INVITE_DELETE`
+events** — checked directly against https://vexel.pulsedmc.net/docs, not assumed. There's no
+indirect path either: Discord's own `GUILD_MEMBER_ADD` payload doesn't carry invite info (that's
+why real trackers rely on the invite list/diff approach in the first place).
+
+So this ships as scaffolding: `invite_bonuses` and `invite_stat_resets` (manual
+adjustments/resets) are fully real and persisted. `invites` and `invite_joins` (real invite
+metadata and join attribution) exist in the schema — migration `0003_invites.py` — but
+nothing populates them. `/invites` and `/invite-leaderboard` report real numbers for regular/
+left/fake/active (currently always 0) and bonus (real); `/inviter` and `/invite-info` reply with
+`INVITE_TRACKING_UNAVAILABLE` from `bot/src/services/inviteAvailability.ts` instead of
+pretending to know something nobody does. If Vexel adds invite support later, wiring up real
+joins/leaves only needs new event handlers that write into `InviteJoin`/`Invite` — the stats
+endpoints (`GET /invites/stats`, `GET /invites/leaderboard`) already compute from that data and
+need no changes.
+
 ## Remaining issues / known gaps
 
 - `/case` and `/history` are gated at "moderator" tier; there's no public-facing "check your own

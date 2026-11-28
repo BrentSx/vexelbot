@@ -96,3 +96,37 @@ export function botCanActOn(botMember: GuildMember, target: GuildMember): Permis
   }
   return { allowed: true };
 }
+
+/**
+ * Per-module permission override for invite bonus commands (/invite-add,
+ * /invite-remove, /invite-reset). If the invites module's
+ * `bonus_permission_role_ids` config is empty, this just falls back to the
+ * command's own "moderator" tier (already enforced centrally); if it's set,
+ * only admins or members with one of those roles may use these commands —
+ * even a plain moderator role doesn't qualify on its own.
+ */
+export async function canManageInviteBonuses(interaction: ChatInputCommandInteraction): Promise<PermissionCheckResult> {
+  if (!interaction.inGuild() || !interaction.member) {
+    return { allowed: false, reason: "This command can only be used in a server." };
+  }
+  const member = interaction.member as GuildMember;
+
+  let bonusRoleIds: string[] = [];
+  try {
+    const moduleConfig = await api.getModule(interaction.guildId!, "invites");
+    const raw = moduleConfig.config?.bonus_permission_role_ids;
+    if (Array.isArray(raw)) bonusRoleIds = raw.filter((id): id is string => typeof id === "string");
+  } catch (err) {
+    logger.warn({ err, guildId: interaction.guildId }, "Failed to load invite bonus permission config");
+  }
+
+  if (bonusRoleIds.length === 0) return { allowed: true };
+
+  const staffRoles = await getStaffRoles(interaction.guildId!);
+  const isAdmin = memberHasTier(member, staffRoles, "admin");
+  const hasBonusRole = member.roles.cache.some((r) => bonusRoleIds.includes(r.id));
+  if (!isAdmin && !hasBonusRole) {
+    return { allowed: false, reason: "You need a role configured for invite bonus management to use this command." };
+  }
+  return { allowed: true };
+}

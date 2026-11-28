@@ -42,6 +42,27 @@ export interface GuildConfig {
   settings: Record<string, unknown>;
 }
 
+export interface InviteStats {
+  guild_id: number;
+  user_id: number;
+  regular: number;
+  left: number;
+  fake: number;
+  active: number;
+  bonus: number;
+  total: number;
+}
+
+export interface InviteBonusRecord {
+  id: number;
+  guild_id: number;
+  user_id: number;
+  amount: number;
+  reason: string | null;
+  created_by: number;
+  created_at: string;
+}
+
 class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -100,6 +121,28 @@ export const api = {
 
   clearWarnings: (guildId: string, userId: string) =>
     request<{ cleared: number }>(`/moderation/cases/${guildId}/warnings/${userId}`, { method: "DELETE" }),
+
+  getInviteStats: (guildId: string, userId: string) => request<InviteStats>(`/invites/stats/${guildId}/${userId}`),
+
+  getInviteLeaderboard: (guildId: string, opts: { limit?: number; offset?: number } = {}) => {
+    const params = new URLSearchParams();
+    if (opts.limit) params.set("limit", String(opts.limit));
+    if (opts.offset) params.set("offset", String(opts.offset));
+    const query = params.toString();
+    return request<InviteStats[]>(`/invites/leaderboard/${guildId}${query ? `?${query}` : ""}`);
+  },
+
+  addInviteBonus: (guildId: string, userId: string, amount: number, createdBy: string, reason?: string) =>
+    request<InviteBonusRecord>("/invites/bonus", {
+      method: "POST",
+      body: JSON.stringify({ guild_id: Number(guildId), user_id: Number(userId), amount, created_by: Number(createdBy), reason }),
+    }),
+
+  resetInviteStats: (guildId: string, userId: string, resetBy: string) =>
+    request<{ guild_id: number; user_id: number; reset_at: string; reset_by: number }>("/invites/reset", {
+      method: "POST",
+      body: JSON.stringify({ guild_id: Number(guildId), user_id: Number(userId), reset_by: Number(resetBy) }),
+    }),
 };
 
 export { ApiError };

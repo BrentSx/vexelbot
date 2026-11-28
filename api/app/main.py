@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.routers import guilds, health, moderation
+from app.routers import guilds, health, invites, moderation
 
 logger = logging.getLogger(__name__)
 
@@ -14,6 +14,7 @@ app = FastAPI(title="NEXUS API", version="0.2.0")
 app.include_router(health.router)
 app.include_router(guilds.router)
 app.include_router(moderation.router)
+app.include_router(invites.router)
 
 
 @app.exception_handler(StarletteHTTPException)
