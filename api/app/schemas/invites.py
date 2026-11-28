@@ -1,6 +1,9 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+InviteJoinType = Literal["normal", "vanity", "unknown"]
 
 
 class InviteBonusCreate(BaseModel):
@@ -74,3 +77,20 @@ class InviteInfoOut(BaseModel):
     created_at: datetime | None
     expires_at: datetime | None
     is_vanity: bool
+
+
+class InviteUpsert(BaseModel):
+    inviter_id: int | None = None
+    uses: int = 0
+    max_uses: int | None = None
+    created_at: datetime | None = None
+    expires_at: datetime | None = None
+    is_vanity: bool = False
+
+
+class InviteJoinCreate(BaseModel):
+    guild_id: int
+    member_id: int
+    inviter_id: int | None = None
+    invite_code: str | None = None
+    join_type: InviteJoinType = "unknown"

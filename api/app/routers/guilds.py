@@ -91,7 +91,10 @@ async def update_module(
         if body.enabled is not None:
             setting.enabled = body.enabled
         if body.config is not None:
-            setting.config = body.config
+            # Shallow merge, not replace: a module's config is a bag of
+            # independent keys (e.g. invites' tracking_channel_id vs
+            # leaderboard_enabled), so setting one must not wipe the others.
+            setting.config = {**setting.config, **body.config}
 
     await db.commit()
     await db.refresh(setting)

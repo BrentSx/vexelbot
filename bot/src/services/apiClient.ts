@@ -63,6 +63,40 @@ export interface InviteBonusRecord {
   created_at: string;
 }
 
+export type InviteJoinType = "normal" | "vanity" | "unknown";
+
+export interface InviteJoinRecord {
+  id: number;
+  guild_id: number;
+  member_id: number;
+  inviter_id: number | null;
+  invite_code: string | null;
+  join_type: InviteJoinType;
+  joined_at: string;
+  left_at: string | null;
+  fake: boolean;
+}
+
+export interface InviteInfo {
+  guild_id: number;
+  code: string;
+  inviter_id: number | null;
+  uses: number;
+  max_uses: number | null;
+  created_at: string | null;
+  expires_at: string | null;
+  is_vanity: boolean;
+}
+
+export interface InviteUpsertInput {
+  inviter_id?: number | null;
+  uses?: number;
+  max_uses?: number | null;
+  created_at?: string | null;
+  expires_at?: string | null;
+  is_vanity?: boolean;
+}
+
 class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -143,6 +177,26 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ guild_id: Number(guildId), user_id: Number(userId), reset_by: Number(resetBy) }),
     }),
+
+  getInviter: (guildId: string, memberId: string) => request<InviteJoinRecord>(`/invites/inviter/${guildId}/${memberId}`),
+
+  getInviteInfo: (guildId: string, code: string) => request<InviteInfo>(`/invites/info/${guildId}/${code}`),
+
+  upsertInvite: (guildId: string, code: string, body: InviteUpsertInput) =>
+    request<InviteInfo>(`/invites/${guildId}/${code}`, { method: "PUT", body: JSON.stringify(body) }),
+
+  deleteInvite: (guildId: string, code: string) => request<void>(`/invites/${guildId}/${code}`, { method: "DELETE" }),
+
+  createInviteJoin: (body: {
+    guild_id: number;
+    member_id: number;
+    inviter_id?: number | null;
+    invite_code?: string | null;
+    join_type: InviteJoinType;
+  }) => request<InviteJoinRecord>("/invites/joins", { method: "POST", body: JSON.stringify(body) }),
+
+  markInviteJoinLeft: (guildId: string, memberId: string) =>
+    request<InviteJoinRecord>(`/invites/joins/${guildId}/${memberId}/leave`, { method: "PATCH" }),
 };
 
 export { ApiError };

@@ -59,3 +59,11 @@ async def test_module_settings_update_and_persist(client):
 
     resp = await client.get("/guilds/123/modules/moderation")
     assert resp.json()["enabled"] is True
+
+
+@pytest.mark.asyncio
+async def test_module_config_merges_shallow_instead_of_replacing(client):
+    await client.patch("/guilds/321/modules/invites", json={"config": {"tracking_channel_id": "1"}})
+    resp = await client.patch("/guilds/321/modules/invites", json={"config": {"leaderboard_enabled": False}})
+    assert resp.status_code == 200
+    assert resp.json()["config"] == {"tracking_channel_id": "1", "leaderboard_enabled": False}

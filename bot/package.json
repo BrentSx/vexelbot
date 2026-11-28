@@ -9,7 +9,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts",
-    "test": "tsx --test src/loaders/commands.test.ts src/loaders/events.test.ts src/middleware/permissions.test.ts src/middleware/canManageInviteBonuses.test.ts src/services/moderation.test.ts src/services/altsClient.test.ts",
+    "test": "tsx --test src/loaders/commands.test.ts src/loaders/events.test.ts src/middleware/permissions.test.ts src/middleware/canManageInviteBonuses.test.ts src/services/moderation.test.ts src/services/altsClient.test.ts src/services/keyedMutex.test.ts src/services/inviteCache.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

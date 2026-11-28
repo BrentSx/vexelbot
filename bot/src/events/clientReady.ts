@@ -3,6 +3,7 @@ import { Routes } from "discord.js";
 import type { NexusClient } from "../client.js";
 import { commandDefinitions } from "../loaders/commands.js";
 import { syncGuild } from "../services/guildSync.js";
+import { hydrateGuildInvites } from "../services/inviteTracking.js";
 import type { EventHandler } from "../types.js";
 import { logger } from "../utils/logger.js";
 
@@ -29,6 +30,11 @@ const event: EventHandler = {
     const guilds = [...client.guilds.cache.values()];
     await Promise.all(guilds.map((guild) => syncGuild(guild)));
     logger.info(`Synced ${guilds.length} guild(s) with the NEXUS API`);
+
+    // Seeds the invite-uses cache every startup; otherwise the first join
+    // after a restart would have nothing to diff against.
+    await Promise.all(guilds.map((guild) => hydrateGuildInvites(guild)));
+    logger.info(`Hydrated invite cache for ${guilds.length} guild(s)`);
   },
 };
 

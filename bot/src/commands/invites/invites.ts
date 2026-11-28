@@ -24,13 +24,6 @@ const command: Command = {
       `Currently active: ${stats.active}`,
     ];
 
-    if (stats.regular === 0 && stats.left === 0 && stats.fake === 0) {
-      lines.push(
-        "",
-        "_Note: regular/left/fake joins can't be tracked yet — Vexel doesn't expose invite data. Only bonus invites are real right now._"
-      );
-    }
-
     await interaction.editReply(lines.join("\n"));
   },
 };

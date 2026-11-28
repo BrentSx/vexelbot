@@ -168,32 +168,36 @@ first and reply with a clear message instead of an unhandled `DiscordAPIError`.
 - `GET /health`, `GET /health/ready` (checks database connectivity, and Redis if enabled)
 - Consistent `{"error": {"message": ...}}` shape for 4xx/5xx responses
 
-**Invites (bonus tracking only — see below)**: `/invites [user]`, `/invite-leaderboard`,
-`/invite-add`, `/invite-remove`, `/invite-reset` all genuinely work for manually-managed "bonus"
-invites. `/inviter` and `/invite-info` are honest stubs. `/invite-add`/`/invite-remove`/
-`/invite-reset` can be restricted to specific roles via the `invites` module's
-`bonus_permission_role_ids` config (falls back to the normal "moderator" tier if empty) —
-see `canManageInviteBonuses` in `bot/src/middleware/permissions.ts`.
+**Invites (9 commands, fully real)**: `/invites [user]`, `/inviter [user]`, `/invite-leaderboard`,
+`/invite-info <code>`, `/invite-add`, `/invite-remove`, `/invite-reset`, `/invite-config`.
+Real attribution — who invited whom, invite codes, uses, fake/left detection — became possible
+once Vexel added invite endpoints and `INVITE_CREATE`/`INVITE_DELETE` gateway events (it
+didn't have them when this module was first scaffolded; re-checked against
+https://vexel.pulsedmc.net/docs before building this).
 
-### Why invite tracking is bonus-only right now
+How it works: `bot/src/services/inviteCache.ts` keeps a per-guild in-memory map of invite code
+→ uses, hydrated via `guild.invites.fetch()` on every startup and on `inviteCreate`/`inviteDelete`
+(mirrored into the `invites` table for persistence and `/invite-info`). On `guildMemberAdd`, the
+bot re-fetches invites and diffs against that snapshot to find which code's uses count went up;
+a per-guild mutex (`keyedMutex.ts`) serializes this so near-simultaneous joins can't read the
+same stale snapshot. The result is recorded via `POST /invites/joins`. On `guildMemberRemove`,
+`PATCH /invites/joins/:guild/:member/leave` marks the join as left and flags it "fake" if the gap
+is under the configured threshold (`fake_invite_threshold_seconds`, default 1 hour) — that
+comparison is why `created_at`/`reset_at`/`joined_at` use Python-side microsecond-precision
+timestamps instead of SQLite's 1-second-resolution `CURRENT_TIMESTAMP` (see commit history —
+this broke in testing before the fix). Join/leave notification embeds post to a configured
+channel via `/invite-config` (`tracking_channel_id`, `join_notifications`, `leave_notifications`,
+`fake_threshold_minutes`, `leaderboard_enabled`); bonus invites can be restricted to specific
+roles via the same module's `bonus_permission_role_ids` (falls back to "moderator" tier if
+empty — see `canManageInviteBonuses` in `bot/src/middleware/permissions.ts`).
 
-Real invite tracking (who invited whom, invite codes/uses, vanity URL joins) needs an API to
-list/diff a server's invites and events for invite create/delete. **Vexel's documented REST API
-has no invite endpoints at all, and its gateway sends no `INVITE_CREATE`/`INVITE_DELETE`
-events** — checked directly against https://vexel.pulsedmc.net/docs, not assumed. There's no
-indirect path either: Discord's own `GUILD_MEMBER_ADD` payload doesn't carry invite info (that's
-why real trackers rely on the invite list/diff approach in the first place).
-
-So this ships as scaffolding: `invite_bonuses` and `invite_stat_resets` (manual
-adjustments/resets) are fully real and persisted. `invites` and `invite_joins` (real invite
-metadata and join attribution) exist in the schema — migration `0003_invites.py` — but
-nothing populates them. `/invites` and `/invite-leaderboard` report real numbers for regular/
-left/fake/active (currently always 0) and bonus (real); `/inviter` and `/invite-info` reply with
-`INVITE_TRACKING_UNAVAILABLE` from `bot/src/services/inviteAvailability.ts` instead of
-pretending to know something nobody does. If Vexel adds invite support later, wiring up real
-joins/leaves only needs new event handlers that write into `InviteJoin`/`Invite` — the stats
-endpoints (`GET /invites/stats`, `GET /invites/leaderboard`) already compute from that data and
-need no changes.
+Known limitations: Vexel's REST reference still has no vanity-URL endpoint, so vanity joins
+can't be distinguished from "no trackable invite found" — both show as `join_type: "unknown"`.
+Listing a guild's invites needs the bot to hold **Manage Server**; without it, hydration logs a
+warning and tracking silently does nothing for that guild rather than crashing. Live-verified
+end to end against the real Vexel API: created a real invite, hydrated and synced it to the
+database, then drove the join → stats → leave → fake-flagging pipeline and confirmed each step's
+output — see commit history for the exact requests and responses.
 
 ## Remaining issues / known gaps
 
@@ -206,6 +210,11 @@ need no changes.
 - SQLite is fine for development and small servers; if NEXUS ever needs to scale past one
   process or handle heavy concurrent writes, switch `NEXUS_DATABASE_URL` to Postgres (same
   models/migrations already support it) and set `NEXUS_REDIS_ENABLED=true`.
+- `PATCH /guilds/:id/modules/:module` used to replace a module's whole `config` dict instead of
+  merging it (unlike the guild-settings endpoint, which already merged) — fixed now that
+  `/invite-config` exposed it, since setting one invites setting was wiping the others.
+- Vanity URL joins can't be distinguished from unknown ones (see Invites above) until Vexel adds
+  a vanity-URL endpoint.
 
 ## Not implemented yet
 
@@ -213,5 +222,9 @@ Economy, ticket system, AI assistant, giveaways, leveling, automation engine, th
 dashboard, and so on — intentionally deferred per the phased plan, one module at a time on top
 of this now-hardened foundation.
 
-Also note Vexel doesn't support threads, scheduled events, stage channels, or sharding yet,
-so any future module should avoid depending on those.
+Vexel has grown since this project started — it now supports threads, scheduled events, audit
+logs, AutoMod, polls, OAuth2 login, and sharding, per its docs. Still not supported as of the
+last check: stage channels, private threads, category channels, receiving voice audio, creating
+emoji/stickers via the API, multi-answer polls, and Slack/GitHub-format webhooks. Re-check
+https://vexel.pulsedmc.net/docs before assuming either list is still accurate — it's changed
+twice already during this project.

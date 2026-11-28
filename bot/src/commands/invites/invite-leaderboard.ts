@@ -17,17 +17,19 @@ const command: Command = {
 
     await interaction.deferReply();
 
+    const moduleConfig = await api.getModule(interaction.guildId!, "invites").catch(() => null);
+    if (moduleConfig?.config.leaderboard_enabled === false) {
+      await interaction.editReply("The invite leaderboard is disabled on this server.");
+      return;
+    }
+
     const entries = await api.getInviteLeaderboard(interaction.guildId!, {
       limit: PAGE_SIZE,
       offset: (page - 1) * PAGE_SIZE,
     });
 
     if (entries.length === 0) {
-      await interaction.editReply(
-        page === 1
-          ? "No invite activity yet. (Only bonus invites count right now — Vexel doesn't expose real invite data.)"
-          : "No more entries."
-      );
+      await interaction.editReply(page === 1 ? "No invite activity yet." : "No more entries.");
       return;
     }
 

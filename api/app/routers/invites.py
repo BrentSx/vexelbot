@@ -6,20 +6,31 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_db
 from app.core.security import require_internal_token
+from app.models.guild import ModuleSetting
 from app.models.invites import Invite, InviteBonus, InviteJoin, InviteStatReset
 from app.schemas.invites import (
     InviteBonusCreate,
     InviteBonusOut,
     InviteInfoOut,
+    InviteJoinCreate,
     InviteJoinOut,
     InviteResetOut,
     InviteResetRequest,
     InviteStatsOut,
+    InviteUpsert,
 )
 
 router = APIRouter(prefix="/invites", tags=["invites"], dependencies=[Depends(require_internal_token)])
 
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+DEFAULT_FAKE_THRESHOLD_SECONDS = 3600
+
+
+def _aware(dt: datetime) -> datetime:
+    """SQLite drops tzinfo on round-trip even for timezone-aware columns
+    (Postgres doesn't); treat a naive value read back as UTC, since that's
+    always what was written."""
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 
 
 async def _compute_stats(db: AsyncSession, guild_id: int, user_id: int) -> InviteStatsOut:
@@ -58,10 +69,8 @@ async def get_leaderboard(
     # Candidate user ids: anyone who's ever been credited with a join, or has a
     # manual bonus adjustment. Each candidate's stats depend on their own
     # possibly-different reset cutoff, so this computes one-by-one rather than
-    # a single aggregate query. Fine at the scale this module runs at today
-    # (invite_joins is unpopulated until Vexel adds invite support, so
-    # candidates are realistically just whoever has bonus adjustments) —
-    # revisit if that stops being true.
+    # a single aggregate query. Fine at the member-counts this runs at; revisit
+    # with a correlated-subquery aggregate if a guild's inviter count gets huge.
     inviter_ids_stmt = (
         select(InviteJoin.inviter_id).where(InviteJoin.guild_id == guild_id, InviteJoin.inviter_id.is_not(None)).distinct()
     )
@@ -102,7 +111,6 @@ async def reset_stats(body: InviteResetRequest, db: AsyncSession = Depends(get_d
 
 @router.get("/inviter/{guild_id}/{member_id}", response_model=InviteJoinOut)
 async def get_inviter(guild_id: int, member_id: int, db: AsyncSession = Depends(get_db)) -> InviteJoin:
-    # Always 404s today: nothing populates invite_joins yet (see models/invites.py).
     stmt = (
         select(InviteJoin)
         .where(InviteJoin.guild_id == guild_id, InviteJoin.member_id == member_id)
@@ -118,8 +126,71 @@ async def get_inviter(guild_id: int, member_id: int, db: AsyncSession = Depends(
 
 @router.get("/info/{guild_id}/{code}", response_model=InviteInfoOut)
 async def get_invite_info(guild_id: int, code: str, db: AsyncSession = Depends(get_db)) -> Invite:
-    # Always 404s today: nothing populates the invites table yet (see models/invites.py).
     invite = await db.get(Invite, {"guild_id": guild_id, "code": code})
     if invite is None or invite.deleted:
         raise HTTPException(status_code=404, detail="Invite not found")
     return invite
+
+
+@router.put("/{guild_id}/{code}", response_model=InviteInfoOut)
+async def upsert_invite(guild_id: int, code: str, body: InviteUpsert, db: AsyncSession = Depends(get_db)) -> Invite:
+    """Mirrors one real Vexel invite's metadata. Called by the bot on invite
+    create and whenever an invite's use count changes (a join used it)."""
+    invite = await db.get(Invite, {"guild_id": guild_id, "code": code})
+    if invite is None:
+        invite = Invite(guild_id=guild_id, code=code, **body.model_dump())
+        db.add(invite)
+    else:
+        for field, value in body.model_dump().items():
+            setattr(invite, field, value)
+        invite.deleted = False
+
+    await db.commit()
+    await db.refresh(invite)
+    return invite
+
+
+@router.delete("/{guild_id}/{code}", status_code=204)
+async def delete_invite(guild_id: int, code: str, db: AsyncSession = Depends(get_db)) -> None:
+    """Soft-delete: keeps the row (and anything that referenced this code) for history."""
+    invite = await db.get(Invite, {"guild_id": guild_id, "code": code})
+    if invite is not None:
+        invite.deleted = True
+        await db.commit()
+
+
+@router.post("/joins", response_model=InviteJoinOut, status_code=201)
+async def create_join(body: InviteJoinCreate, db: AsyncSession = Depends(get_db)) -> InviteJoin:
+    join = InviteJoin(**body.model_dump())
+    db.add(join)
+    await db.commit()
+    await db.refresh(join)
+    return join
+
+
+@router.patch("/joins/{guild_id}/{member_id}/leave", response_model=InviteJoinOut)
+async def mark_join_left(guild_id: int, member_id: int, db: AsyncSession = Depends(get_db)) -> InviteJoin:
+    stmt = (
+        select(InviteJoin)
+        .where(InviteJoin.guild_id == guild_id, InviteJoin.member_id == member_id, InviteJoin.left_at.is_(None))
+        .order_by(InviteJoin.joined_at.desc())
+        .limit(1)
+    )
+    join = (await db.execute(stmt)).scalar_one_or_none()
+    if join is None:
+        raise HTTPException(status_code=404, detail="No open join record found for that member")
+
+    threshold_seconds = DEFAULT_FAKE_THRESHOLD_SECONDS
+    module = await db.get(ModuleSetting, {"guild_id": guild_id, "module": "invites"})
+    if module is not None:
+        configured = module.config.get("fake_invite_threshold_seconds")
+        if isinstance(configured, int):
+            threshold_seconds = configured
+
+    left_at = datetime.now(timezone.utc)
+    join.left_at = left_at
+    join.fake = (left_at - _aware(join.joined_at)).total_seconds() < threshold_seconds
+
+    await db.commit()
+    await db.refresh(join)
+    return join

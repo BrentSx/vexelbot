@@ -12,6 +12,7 @@ const EXPECTED_COMMANDS = [
   "clearwarnings",
   "history",
   "invite-add",
+  "invite-config",
   "invite-info",
   "invite-leaderboard",
   "invite-remove",

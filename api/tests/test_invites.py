@@ -58,8 +58,7 @@ async def test_leaderboard_sorts_by_total_descending(client):
 
 
 @pytest.mark.asyncio
-async def test_inviter_and_invite_info_404_when_unpopulated(client):
-    # Vexel doesn't expose invite data yet, so these are always empty today.
+async def test_inviter_and_invite_info_404_for_unknown_records(client):
     resp = await client.get("/invites/inviter/1/999")
     assert resp.status_code == 404
 
@@ -72,3 +71,96 @@ async def test_stats_for_unknown_user_are_all_zero(client):
     resp = await client.get("/invites/stats/1/123456")
     assert resp.status_code == 200
     assert resp.json()["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_upsert_invite_create_update_and_delete(client):
+    resp = await client.put(
+        "/invites/5/abc123",
+        json={"inviter_id": 10, "uses": 1, "max_uses": 0, "created_at": "2026-01-01T00:00:00Z", "is_vanity": False},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body == {
+        "guild_id": 5, "code": "abc123", "inviter_id": 10, "uses": 1, "max_uses": 0,
+        "created_at": "2026-01-01T00:00:00", "expires_at": None, "is_vanity": False,
+    }
+
+    resp = await client.get("/invites/info/5/abc123")
+    assert resp.json()["uses"] == 1
+
+    # Re-upserting (e.g. after a join bumps uses) updates in place.
+    resp = await client.put("/invites/5/abc123", json={"inviter_id": 10, "uses": 2})
+    assert resp.json()["uses"] == 2
+
+    resp = await client.delete("/invites/5/abc123")
+    assert resp.status_code == 204
+
+    resp = await client.get("/invites/info/5/abc123")
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_delete_unknown_invite_is_a_no_op(client):
+    resp = await client.delete("/invites/5/doesnotexist")
+    assert resp.status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_create_join_and_look_up_inviter(client):
+    resp = await client.post(
+        "/invites/joins",
+        json={"guild_id": 6, "member_id": 100, "inviter_id": 10, "invite_code": "abc123", "join_type": "normal"},
+    )
+    assert resp.status_code == 201
+    assert resp.json()["left_at"] is None
+    assert resp.json()["fake"] is False
+
+    resp = await client.get("/invites/inviter/6/100")
+    assert resp.status_code == 200
+    assert resp.json()["inviter_id"] == 10
+    assert resp.json()["invite_code"] == "abc123"
+
+    # The join counts toward the inviter's regular/active stats immediately.
+    resp = await client.get("/invites/stats/6/10")
+    assert resp.json() == {"guild_id": 6, "user_id": 10, "regular": 1, "left": 0, "fake": 0, "active": 1, "bonus": 0, "total": 1}
+
+
+@pytest.mark.asyncio
+async def test_mark_join_left_flags_fake_under_the_configured_threshold(client):
+    await client.put("/guilds/7", json={"id": 7, "name": "Test"})
+    # A 1-second threshold means this immediate leave is "fake"; it exercises
+    # the actual datetime subtraction end-to-end, not just the formula.
+    await client.patch("/guilds/7/modules/invites", json={"config": {"fake_invite_threshold_seconds": 1}})
+
+    await client.post(
+        "/invites/joins", json={"guild_id": 7, "member_id": 200, "inviter_id": 20, "invite_code": "xyz", "join_type": "normal"}
+    )
+
+    resp = await client.patch("/invites/joins/7/200/leave")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["left_at"] is not None
+    assert body["fake"] is True
+
+    resp = await client.get("/invites/stats/7/20")
+    stats = resp.json()
+    assert stats["regular"] == 1
+    assert stats["fake"] == 1
+    assert stats["active"] == 0
+    assert stats["total"] == 0
+
+    # No second open join record left to mark left again.
+    resp = await client.patch("/invites/joins/7/200/leave")
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_mark_join_left_without_fake_threshold_override_uses_default(client):
+    await client.post(
+        "/invites/joins", json={"guild_id": 8, "member_id": 300, "inviter_id": 30, "invite_code": "def", "join_type": "normal"}
+    )
+    resp = await client.patch("/invites/joins/8/300/leave")
+    assert resp.status_code == 200
+    # Default threshold is 1 hour; an instant leave in a test is well under it.
+    assert resp.json()["fake"] is True

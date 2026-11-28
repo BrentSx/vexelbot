@@ -17,7 +17,7 @@ export const vexel = {
   token: required("VEXEL_TOKEN"),
   apiBase: process.env.VEXEL_API_BASE ?? "https://vexel.pulsedmc.net/api",
   cdnBase: process.env.VEXEL_CDN_BASE ?? "https://vexel.pulsedmc.net/cdn",
-  gatewayBase: process.env.VEXEL_GATEWAY_BASE ?? "wss://pulsedconnect.pulsedmc.net/gateway",
+  gatewayBase: process.env.VEXEL_GATEWAY_BASE ?? "wss://vexel.pulsedmc.net/gateway",
 };
 
 /**

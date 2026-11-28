@@ -21,6 +21,7 @@ export function createClient(): NexusClient {
       GatewayIntentBits.GuildMembers,
       GatewayIntentBits.GuildMessages,
       GatewayIntentBits.GuildModeration,
+      GatewayIntentBits.GuildInvites,
       GatewayIntentBits.MessageContent,
     ],
     rest: { api: vexel.apiBase, cdn: vexel.cdnBase },
