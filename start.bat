@@ -50,6 +50,10 @@ popd
 :skip_npm_install
 
 echo.
+echo Closing any already-running NEXUS API/Bot windows...
+taskkill /FI "WindowTitle eq NEXUS API*" /T /F >nul 2>nul
+taskkill /FI "WindowTitle eq NEXUS Bot*" /T /F >nul 2>nul
+
 echo Starting the API and bot in separate windows...
 start "NEXUS API" cmd /k "cd api && .venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
 timeout /t 3 /nobreak >nul
