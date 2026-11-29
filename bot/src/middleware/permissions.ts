@@ -1,4 +1,4 @@
-import { type ChatInputCommandInteraction, type GuildMember, PermissionFlagsBits } from "discord.js";
+import { type ChatInputCommandInteraction, type GuildMember, PermissionFlagsBits, type Role } from "discord.js";
 
 import { api } from "../services/apiClient.js";
 import type { CommandPermission } from "../types.js";
@@ -93,6 +93,24 @@ export function canActOn(actor: GuildMember, target: GuildMember): PermissionChe
 export function botCanActOn(botMember: GuildMember, target: GuildMember): PermissionCheckResult {
   if (highestRolePosition(botMember) <= highestRolePosition(target)) {
     return { allowed: false, reason: "My highest role isn't above that member's — I can't act on them." };
+  }
+  return { allowed: true };
+}
+
+/**
+ * Can this role safely be handed out by a reaction-role panel? Checked once
+ * when an admin adds it as an option (and re-checked defensively at assign
+ * time, since positions can change afterward).
+ */
+export function canAssignRole(botMember: GuildMember, role: Role): PermissionCheckResult {
+  if (role.managed) {
+    return { allowed: false, reason: "That role is managed by an integration (e.g. a bot's own role) and can't be assigned manually." };
+  }
+  if (role.id === role.guild.id) {
+    return { allowed: false, reason: "The @everyone role can't be used here." };
+  }
+  if (botMember.roles.highest.position <= role.position) {
+    return { allowed: false, reason: "My highest role isn't above that role — move my role above it in Server Settings → Roles first." };
   }
   return { allowed: true };
 }

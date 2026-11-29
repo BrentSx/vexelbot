@@ -123,6 +123,71 @@ export interface GiveawayEndResult {
   leaderboard: GiveawayLeaderboardEntry[];
 }
 
+export type RoleInteractionType = "button" | "dropdown" | "reaction";
+export type RoleSelectionMode = "toggle" | "exclusive" | "multi";
+export type RolePanelStatus = "draft" | "published" | "disabled" | "missing";
+export type RoleButtonStyle = "primary" | "secondary" | "success" | "danger";
+
+export interface RolePanel {
+  id: number;
+  guild_id: number;
+  channel_id: number;
+  message_id: number | null;
+  name: string;
+  description: string | null;
+  embed_config: Record<string, unknown>;
+  status: RolePanelStatus;
+  created_by: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RoleGroup {
+  id: number;
+  panel_id: number;
+  name: string;
+  interaction_type: RoleInteractionType;
+  selection_mode: RoleSelectionMode;
+  min_selections: number | null;
+  max_selections: number | null;
+  sort_order: number;
+}
+
+export interface RoleOption {
+  id: number;
+  group_id: number;
+  role_id: number;
+  label: string;
+  description: string | null;
+  emoji: string | null;
+  style: RoleButtonStyle | null;
+  requires_role_id: number | null;
+  conflicts_with_role_ids: number[];
+  max_members: number | null;
+  enabled: boolean;
+  sort_order: number;
+}
+
+export interface RoleGroupWithOptions extends RoleGroup {
+  options: RoleOption[];
+}
+
+export interface RolePanelWithDetails extends RolePanel {
+  groups: RoleGroupWithOptions[];
+}
+
+export interface RolePanelSettings {
+  guild_id: number;
+  logging_channel_id: number | null;
+}
+
+export interface SelectionResult {
+  blocked: boolean;
+  message: string;
+  to_add: number[];
+  to_remove: number[];
+}
+
 class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -254,6 +319,82 @@ export const api = {
   cancelGiveaway: (giveawayId: number) => request<Giveaway>(`/giveaways/${giveawayId}/cancel`, { method: "POST" }),
 
   getExpiringGiveaway: (guildId: string) => request<Giveaway | null>(`/giveaways/expiring/${guildId}`),
+
+  createRolePanel: (body: { guild_id: number; channel_id: number; name: string; description?: string | null; created_by: number }) =>
+    request<RolePanel>("/role-panels", { method: "POST", body: JSON.stringify(body) }),
+
+  listRolePanels: (guildId: string) => request<RolePanel[]>(`/role-panels/guild/${guildId}`),
+
+  getRolePanel: (panelId: number) => request<RolePanelWithDetails>(`/role-panels/panel/${panelId}`),
+
+  getRolePanelByMessage: (guildId: string, messageId: string) =>
+    request<RolePanelWithDetails>(`/role-panels/message/${guildId}/${messageId}`),
+
+  updateRolePanel: (
+    panelId: number,
+    body: { name?: string; description?: string | null; embed_config?: Record<string, unknown>; status?: RolePanelStatus }
+  ) => request<RolePanel>(`/role-panels/panel/${panelId}`, { method: "PATCH", body: JSON.stringify(body) }),
+
+  publishRolePanel: (panelId: number, messageId: string) =>
+    request<RolePanel>(`/role-panels/panel/${panelId}/publish`, { method: "POST", body: JSON.stringify({ message_id: Number(messageId) }) }),
+
+  deleteRolePanel: (panelId: number) => request<void>(`/role-panels/panel/${panelId}`, { method: "DELETE" }),
+
+  createRoleGroup: (
+    panelId: number,
+    body: { name: string; interaction_type: RoleInteractionType; selection_mode: RoleSelectionMode; min_selections?: number | null; max_selections?: number | null }
+  ) => request<RoleGroup>(`/role-panels/panel/${panelId}/groups`, { method: "POST", body: JSON.stringify(body) }),
+
+  updateRoleGroup: (
+    groupId: number,
+    body: { name?: string; selection_mode?: RoleSelectionMode; min_selections?: number | null; max_selections?: number | null }
+  ) => request<RoleGroup>(`/role-panels/groups/${groupId}`, { method: "PATCH", body: JSON.stringify(body) }),
+
+  deleteRoleGroup: (groupId: number) => request<void>(`/role-panels/groups/${groupId}`, { method: "DELETE" }),
+
+  createRoleOption: (
+    groupId: number,
+    body: {
+      role_id: number;
+      label: string;
+      description?: string | null;
+      emoji?: string | null;
+      style?: RoleButtonStyle | null;
+      requires_role_id?: number | null;
+      conflicts_with_role_ids?: number[];
+      max_members?: number | null;
+    }
+  ) => request<RoleOption>(`/role-panels/groups/${groupId}/options`, { method: "POST", body: JSON.stringify(body) }),
+
+  updateRoleOption: (
+    optionId: number,
+    body: Partial<{
+      label: string;
+      description: string | null;
+      emoji: string | null;
+      style: RoleButtonStyle | null;
+      requires_role_id: number | null;
+      conflicts_with_role_ids: number[];
+      max_members: number | null;
+      enabled: boolean;
+    }>
+  ) => request<RoleOption>(`/role-panels/options/${optionId}`, { method: "PATCH", body: JSON.stringify(body) }),
+
+  deleteRoleOption: (optionId: number) => request<void>(`/role-panels/options/${optionId}`, { method: "DELETE" }),
+
+  getRolePanelSettings: (guildId: string) => request<RolePanelSettings>(`/role-panels/settings/${guildId}`),
+
+  upsertRolePanelSettings: (guildId: string, loggingChannelId: number | null) =>
+    request<RolePanelSettings>(`/role-panels/settings/${guildId}`, {
+      method: "PUT",
+      body: JSON.stringify({ logging_channel_id: loggingChannelId }),
+    }),
+
+  toggleRoleOption: (optionId: number, body: { user_id: number; member_role_ids: number[]; direction?: "toggle" | "add" | "remove" }) =>
+    request<SelectionResult>(`/role-panels/options/${optionId}/toggle`, { method: "POST", body: JSON.stringify(body) }),
+
+  selectRoleGroup: (groupId: number, body: { user_id: number; member_role_ids: number[]; selected_option_ids: number[] }) =>
+    request<SelectionResult>(`/role-panels/groups/${groupId}/select`, { method: "POST", body: JSON.stringify(body) }),
 };
 
 export { ApiError };

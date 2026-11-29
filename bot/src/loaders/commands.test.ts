@@ -10,6 +10,7 @@ const EXPECTED_COMMANDS = [
   "ban",
   "case",
   "clearwarnings",
+  "commandsonly",
   "giveaway-cancel",
   "giveaway-end",
   "giveaway-leaderboard",
@@ -25,10 +26,26 @@ const EXPECTED_COMMANDS = [
   "invite-reset",
   "inviter",
   "invites",
+  "joinrole",
   "kick",
   "lock",
   "ping",
   "purge",
+  "rolepanel-add-group",
+  "rolepanel-add-option",
+  "rolepanel-create",
+  "rolepanel-delete",
+  "rolepanel-edit-group",
+  "rolepanel-edit-option",
+  "rolepanel-info",
+  "rolepanel-list",
+  "rolepanel-preview",
+  "rolepanel-publish",
+  "rolepanel-remove-group",
+  "rolepanel-remove-option",
+  "rolepanel-set-embed",
+  "rolepanel-settings",
+  "rolepanel-status",
   "slowmode",
   "stock",
   "timeout",
@@ -56,6 +73,9 @@ test("loadCommands discovers every moderation command with a valid definition", 
   assert.equal(fakeClient.commands.get("invites")?.category, "Invites");
   assert.equal(fakeClient.commands.get("giveaway-start")?.category, "Giveaways");
   assert.equal(fakeClient.commands.get("ping")?.category, "Utility");
+  assert.equal(fakeClient.commands.get("rolepanel-create")?.category, "Rolepanels");
+  assert.equal(fakeClient.commands.get("joinrole")?.category, "Automation");
+  assert.equal(fakeClient.commands.get("commandsonly")?.category, "Automation");
 
   const defs = commandDefinitions(fakeClient);
   assert.equal(defs.length, EXPECTED_COMMANDS.length);

@@ -1,4 +1,4 @@
-import { Client, Collection, GatewayIntentBits, RESTEvents } from "discord.js";
+import { Client, Collection, GatewayIntentBits, Partials, RESTEvents } from "discord.js";
 
 import { vexel } from "./config.js";
 import type { Command } from "./types.js";
@@ -22,6 +22,8 @@ export function createClient(): NexusClient {
       GatewayIntentBits.GuildMessages,
       GatewayIntentBits.GuildInvites,
       GatewayIntentBits.MessageContent,
+      // Needed for reaction-role emoji add/remove (messageReactionAdd/Remove).
+      GatewayIntentBits.GuildMessageReactions,
       // Deliberately NOT requesting GuildModeration: we don't listen for
       // guildBanAdd/guildBanRemove, and that intent is also what makes Vexel
       // dispatch GUILD_AUDIT_LOG_ENTRY_CREATE — which crashed discord.js's
@@ -30,6 +32,10 @@ export function createClient(): NexusClient {
       // happened. All our moderation actions go through REST directly and
       // never needed this intent.
     ],
+    // Reaction events on a message NEXUS hasn't seen since startup (the
+    // common case for older role panels) arrive with partial data unless
+    // these are opted into — otherwise discord.js silently drops them.
+    partials: [Partials.Message, Partials.Reaction, Partials.User],
     rest: { api: vexel.apiBase, cdn: vexel.cdnBase },
   }) as NexusClient;
 

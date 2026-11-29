@@ -30,3 +30,7 @@ export class KeyedMutex {
 }
 
 export const guildInviteMutex = new KeyedMutex();
+
+/** Serializes role-panel interactions per (guild, user, group) so a double-click
+ * can't race itself into two role mutations or two assignment-log rows. */
+export const rolePanelMutex = new KeyedMutex();

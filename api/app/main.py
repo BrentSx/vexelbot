@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.routers import giveaways, guilds, health, invites, moderation
+from app.routers import giveaways, guilds, health, invites, moderation, role_panels
 
 logger = logging.getLogger(__name__)
 
@@ -16,6 +16,7 @@ app.include_router(guilds.router)
 app.include_router(moderation.router)
 app.include_router(invites.router)
 app.include_router(giveaways.router)
+app.include_router(role_panels.router)
 
 
 @app.exception_handler(StarletteHTTPException)

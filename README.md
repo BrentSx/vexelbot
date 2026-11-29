@@ -235,6 +235,77 @@ the leaderboard picked it up and excluded an earlier out-of-window join, ended i
 confirmed the winner, then separately confirmed the 60-second auto-end scheduler catches an
 already-expired giveaway on its own.
 
+**Reaction roles (15 commands)**: `/rolepanel-create`, `/rolepanel-add-group`,
+`/rolepanel-add-option`, `/rolepanel-edit-group`, `/rolepanel-edit-option`, `/rolepanel-remove-group`,
+`/rolepanel-remove-option`, `/rolepanel-info`, `/rolepanel-set-embed`, `/rolepanel-preview`,
+`/rolepanel-publish`, `/rolepanel-list`, `/rolepanel-delete`, `/rolepanel-status`,
+`/rolepanel-settings`. A Carl-bot/
+Sapphire-style role-selection system, built entirely at the bot + API layer — not a platform
+patch to Vexel itself, since that's third-party code this project doesn't own. Everything the
+spec asked for (buttons, dropdowns, emoji reactions, ephemeral per-member feedback, embeds) is
+already exposed through the same Discord-compatible REST/gateway API the rest of the bot uses,
+the same way Carl-bot and Sapphire are themselves bots, not Discord patches.
+
+A panel has one or more independent **groups**, each with its own interaction type (`button`,
+`dropdown`, or `reaction`) and selection mode (`toggle` — independent on/off, `exclusive` — only
+one at a time, `multi` — several, with optional `min`/`max`), so one message can mix e.g. an
+exclusive "Platform" button row with a multi-select "Games" dropdown and a reaction-based
+"Notifications" group. Each **option** maps one role to a label/emoji/description, and can carry
+a prerequisite role, a set of conflicting roles, and a cap on how many members can hold it via
+that panel. A dropdown's full selection is applied atomically — if any newly-picked option fails
+validation, nothing in that submission changes (no partial application); a button or reaction is
+a one-option toggle, except a reaction add/remove is one-directional (granting on add, revoking
+on remove) so it can't flip the wrong way if the member's role state is out of sync with the
+message's reactions. Exclusive reaction groups work by having the bot drop the member's other
+live reactions in that group once the API confirms the swap, rather than guessing client-side.
+All validation (panel enabled, option enabled, prerequisite held, conflict held, cap reached,
+selection bounds) happens server-side in `POST /role-panels/options/:id/toggle` and
+`POST /role-panels/groups/:id/select` — a button/select customId only ever carries an option or
+group id, never client-asserted role state. An optional per-guild logging channel
+(`/rolepanel-settings`) gets a plain embed for every add/remove, pulled from the append-only
+`role_assignments` table (current holders of a capped option are derived from each user's latest
+row there, not a separate counter that could drift). Deleting the published message is detected
+via `messageDelete` and marks the panel `missing` rather than silently going stale.
+
+Editing an already-published panel: `/rolepanel-info` shows every group/option ID (needed since
+creation replies only give you the one ID from that step); `/rolepanel-edit-group` and
+`/rolepanel-edit-option` patch fields in place (label, emoji, description, style, prerequisite,
+conflict, cap, min/max, enabled — pick `@everyone` for a role field to clear it, `0` for a
+numeric one), and `/rolepanel-remove-group`/`/rolepanel-remove-option` delete them.
+Re-running `/rolepanel-publish` after any of these edits the *existing* live message and its
+components in place (falling back to posting a new one only if that message was deleted)
+instead of posting a duplicate. One known limitation: it only ever *adds* a missing reaction
+emoji on refresh, never removes one for an option you deleted/disabled — removing a whole
+reaction strips it for every member who'd added it with no per-user event to cascade into
+revoking the role, so the glyph is left harmless rather than risking a silent mass role change.
+
+Deliberately out of scope for this phase (bot-only, no new web frontend): the spec's full visual
+management dashboard — everything here is configured via slash commands instead, same as
+invites/giveaways — along with time-windowed and account-age role restrictions, which aren't
+built at all (no half-finished version of either exists) rather than built unreliably.
+Live-verified against the real dev database: created a panel/group/option, confirmed interactions
+are correctly blocked before publishing and allowed after, toggled a real option add, and
+confirmed cleanup — see commit history for the exact requests and responses.
+
+**Join role (1 command)**: `/joinrole role:<role> [enabled:true|false]` — give new members a role
+automatically when they join; `/joinrole` with no options shows the current setting. No new table
+for this one: it's the first real user of the generic `module_settings` hook every other module
+already plugs into (`enabled` flag + a `config` JSON blob, here just `{role_id}`), read on
+`guildMemberAdd` in its own try/catch alongside invite tracking so one failing can't block the
+other. The role is validated the same way a reaction-role option is (not managed, not
+`@everyone`, below the bot's own highest role) before it's saved, and failures at assignment time
+(e.g. the role was deleted after being configured) are logged, not thrown, so a bad config can't
+break someone's ability to join.
+
+**Commands-only channels (1 command)**: `/commandsonly [channel] [enabled:true|false]` — mark a
+channel commands-only; any plain message posted there gets deleted. `/commandsonly` with no
+options lists which channels currently have it on. Also reuses `module_settings`, with
+`config: {channel_ids: [...]}` so one module covers every channel in the guild. Works because a
+slash command never produces a channel message from the invoker — it's an interaction, not a
+`MESSAGE_CREATE` — so deleting every non-bot message in a commands-only channel is exactly
+"commands only," with nothing extra to detect. New `messageCreate` event handler, isolated in its
+own try/catch like every other event listener here.
+
 ## Remaining issues / known gaps
 
 - `/case` and `/history` are gated at "moderator" tier; there's no public-facing "check your own
@@ -254,9 +325,10 @@ already-expired giveaway on its own.
 
 ## Not implemented yet
 
-Economy, ticket system, AI assistant, giveaways, leveling, automation engine, the Next.js
-dashboard, and so on — intentionally deferred per the phased plan, one module at a time on top
-of this now-hardened foundation.
+Economy, ticket system, AI assistant, leveling, automation engine, the Next.js dashboard (reaction
+roles' management dashboard included), time-windowed and account-age role restrictions, and so
+on — intentionally deferred per the phased plan, one module at a time on top of this
+now-hardened foundation.
 
 Vexel has grown since this project started — it now supports threads, scheduled events, audit
 logs, AutoMod, polls, OAuth2 login, and sharding, per its docs. Still not supported as of the
